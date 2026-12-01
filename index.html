@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>望遠鏡 アイピース比較 天体観測計算機</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .fade-in { animation: fadeIn 0.3s ease-in; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .best-row { background: linear-gradient(90deg, rgba(234,179,8,0.08), rgba(234,179,8,0.03)); }
+    input[type=range] { accent-color: #6366f1; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+  <header class="bg-indigo-950/70 border-b border-indigo-800/40 py-5 px-6">
+    <div class="max-w-5xl mx-auto flex items-center gap-3">
+      <span class="text-3xl" aria-hidden="true">🔭</span>
+      <div>
+        <h1 class="text-xl font-bold text-white">望遠鏡 アイピース比較 天体観測計算機</h1>
+        <p class="text-indigo-300 text-sm mt-0.5">口径・焦点距離・アイピースから倍率・F値・射出瞳径・限界等級を即時計算</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-8 space-y-8">
+
+    <!-- 望遠鏡パラメータ -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="望遠鏡パラメータ入力">
+      <h2 class="text-base font-semibold text-indigo-300 mb-5 flex items-center gap-2">
+        <span aria-hidden="true">🌐</span> 望遠鏡パラメータ
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="aperture">口径 <span class="text-gray-500">(mm)</span></label>
+          <input id="aperture" type="number" min="20" max="1000" placeholder="150" value="150"
+            aria-label="望遠鏡の口径 ミリメートル"
+            class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono" />
+          <p class="text-gray-600 text-xs mt-1">例: 60 / 80 / 102 / 150 / 200mm</p>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="focal-length">焦点距離 <span class="text-gray-500">(mm)</span></label>
+          <input id="focal-length" type="number" min="100" max="10000" placeholder="750" value="750"
+            aria-label="望遠鏡の焦点距離 ミリメートル"
+            class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono" />
+          <p class="text-gray-600 text-xs mt-1">例: 500 / 750 / 1000 / 2000mm</p>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="sky-quality">観測地 暗空指数 <span class="text-gray-500">(1=市街地 10=最高)</span></label>
+          <input id="sky-quality" type="range" min="1" max="10" step="1" value="5"
+            aria-label="観測地の空の暗さ 1から10のスケール"
+            class="w-full mt-1" oninput="updateSkyLabel(this.value)" />
+          <p class="text-sm mt-1">品質レベル: <span id="sky-label" class="text-indigo-300 font-semibold">5</span></p>
+        </div>
+      </div>
+      <div id="scope-info" class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+    </section>
+
+    <!-- アイピース入力 -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="アイピース焦点距離入力">
+      <h2 class="text-base font-semibold text-yellow-300 mb-5 flex items-center gap-2">
+        <span aria-hidden="true">🔬</span> アイピース焦点距離（最大4本）
+      </h2>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4" id="eyepiece-inputs"></div>
+    </section>
+
+    <!-- 計算ボタン -->
+    <div class="flex justify-center">
+      <button onclick="calculate()" aria-label="全アイピースの性能を計算する"
+        class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-10 py-3 rounded-2xl transition-colors shadow-lg shadow-indigo-900/50 text-sm">
+        計算する
+      </button>
+    </div>
+
+    <!-- 結果テーブル -->
+    <section id="results-section" class="hidden" aria-label="アイピース比較結果">
+      <div class="bg-gray-900 border border-gray-700 rounded-2xl overflow-hidden fade-in">
+        <div class="px-6 py-4 border-b border-gray-700 flex items-center justify-between">
+          <h2 class="text-base font-semibold text-white">アイピース比較結果</h2>
+          <span class="text-xs text-gray-500 bg-gray-800 px-3 py-1 rounded-full" id="scope-summary"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm" role="table" aria-label="アイピース性能比較テーブル">
+            <thead>
+              <tr class="bg-gray-800/60 text-gray-400">
+                <th class="text-left px-4 py-3 font-semibold" scope="col">アイピース</th>
+                <th class="text-right px-4 py-3 font-semibold" scope="col">倍率 (×)</th>
+                <th class="text-right px-4 py-3 font-semibold" scope="col">F 値</th>
+                <th class="text-right px-4 py-3 font-semibold" scope="col">射出瞳径 (mm)</th>
+                <th class="text-right px-4 py-3 font-semibold" scope="col">限界等級</th>
+                <th class="text-right px-4 py-3 font-semibold" scope="col">解像力 (″)</th>
+                <th class="text-center px-4 py-3 font-semibold" scope="col">評価</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="detail-cards" class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- バーロウ / レデューサー -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="バーロウレンズ・レデューサー係数適用">
+      <h2 class="text-base font-semibold text-orange-300 mb-4 flex items-center gap-2">
+        <span aria-hidden="true">🔁</span> バーロウレンズ / レデューサー 係数
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="barlow">バーロウ / レデューサー 倍率</label>
+          <select id="barlow" aria-label="バーロウレンズまたはレデューサーの倍率"
+            class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+            onchange="applyBarlow()">
+            <option value="1">なし (×1.0)</option>
+            <option value="1.5">バーロウ ×1.5</option>
+            <option value="2">バーロウ ×2.0</option>
+            <option value="2.5">バーロウ ×2.5</option>
+            <option value="3">バーロウ ×3.0</option>
+            <option value="0.85">レデューサー ×0.85</option>
+            <option value="0.75">レデューサー ×0.75</option>
+            <option value="0.63">レデューサー ×0.63</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2 bg-gray-800/50 rounded-xl p-4 flex items-center" id="barlow-result">
+          <p class="text-gray-500 text-sm">バーロウ係数を選択すると合成焦点距離が表示されます</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 望遠鏡プリセット -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="望遠鏡プリセット一覧">
+      <h2 class="text-base font-semibold text-green-300 mb-4 flex items-center gap-2">
+        <span aria-hidden="true">🌟</span> 望遠鏡プリセット
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="preset-cards"></div>
+    </section>
+
+    <!-- 参考データ -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="アイピース選択の参考情報">
+      <h2 class="text-base font-semibold text-cyan-300 mb-4">観測対象別 推奨倍率ガイド</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="guide-cards"></div>
+    </section>
+
+    <!-- 用語解説 -->
+    <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="用語解説">
+      <h2 class="text-base font-semibold text-gray-300 mb-4">用語解説</h2>
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="glossary"></dl>
+    </section>
+
+  </main>
+
+  <script>
+    const EYEPIECE_PRESETS = [25, 15, 9, 5];
+    const GUIDE_DATA = [
+      { target: '月', mag: '50〜150×', note: '高倍率でクレーター詳細観察' },
+      { target: '惑星（土星・木星）', mag: '100〜300×', note: '輪・縞・衛星分離' },
+      { target: '二重星', mag: '100〜400×', note: '分離限界 = 116″/口径mm' },
+      { target: '散開星団', mag: '20〜50×', note: '広視野で全体把握' },
+      { target: '球状星団', mag: '80〜200×', note: '外周星の分離に高倍率' },
+      { target: '銀河・星雲', mag: '40〜100×', note: '低倍率＋広視野が基本' },
+    ];
+
+    function updateSkyLabel(val) {
+      const labels = {1:'市街地中心',2:'市街地',3:'郊外近く',4:'郊外',5:'普通',6:'暗い郊外',7:'農村',8:'農村暗空',9:'ほぼ理想',10:'最高'};
+      document.getElementById('sky-label').textContent = `${val} (${labels[val]})`;
+      liveCalc();
+    }
+
+    function buildEyepieceInputs() {
+      const container = document.getElementById('eyepiece-inputs');
+      container.textContent = '';
+      EYEPIECE_PRESETS.forEach((preset, i) => {
+        const col = document.createElement('div');
+        col.className = 'space-y-2';
+        const label = document.createElement('label');
+        label.className = 'block text-sm text-gray-400';
+        label.setAttribute('for', `ep-${i}`);
+        label.textContent = `アイピース ${i + 1}`;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.id = `ep-${i}`;
+        inp.min = '1';
+        inp.max = '100';
+        inp.placeholder = preset.toString();
+        inp.value = preset.toString();
+        inp.setAttribute('aria-label', `アイピース ${i+1} の焦点距離 ミリメートル`);
+        inp.className = 'w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm font-mono';
+        inp.addEventListener('input', liveCalc);
+        const unit = document.createElement('p');
+        unit.className = 'text-xs text-gray-500';
+        unit.textContent = 'mm';
+        col.appendChild(label);
+        col.appendChild(inp);
+        col.appendChild(unit);
+        container.appendChild(col);
+      });
+    }
+
+    function getInputs() {
+      const aperture = parseFloat(document.getElementById('aperture').value);
+      const focalLen = parseFloat(document.getElementById('focal-length').value);
+      const skyQ = parseInt(document.getElementById('sky-quality').value);
+      const eps = [];
+      for (let i = 0; i < 4; i++) {
+        const inp = document.getElementById(`ep-${i}`);
+        if (inp) {
+          const v = parseFloat(inp.value);
+          if (!isNaN(v) && v > 0) eps.push(v);
+        }
+      }
+      return { aperture, focalLen, skyQ, eps };
+    }
+
+    function computeScope(aperture, focalLen) {
+      const fRatio = focalLen / aperture;
+      const dawes = 116 / aperture;
+      const lmScope = 2.1 + 5 * Math.log10(aperture);
+      return { fRatio, dawes, lmScope };
+    }
+
+    function computeEyepiece(aperture, focalLen, epFocal, skyQ) {
+      const mag = focalLen / epFocal;
+      const fRatio = focalLen / aperture;
+      const exitPupil = aperture / mag;
+      const lmVisual = 2.1 + 5 * Math.log10(aperture) + Math.log10(mag);
+      const resolving = 116 / aperture;
+      const idealEP = 1 + (skyQ - 1) * 0.75;
+      const epScore = 1 / (1 + Math.abs(exitPupil - idealEP));
+      return { mag, fRatio, exitPupil, lmVisual, resolving, epScore };
+    }
+
+    function liveCalc() {
+      const { aperture, focalLen } = getInputs();
+      if (isNaN(aperture) || isNaN(focalLen) || aperture <= 0 || focalLen <= 0) return;
+      const { lmScope } = computeScope(aperture, focalLen);
+      const fRatioVal = focalLen / aperture;
+      const infoEl = document.getElementById('scope-info');
+      infoEl.textContent = '';
+      const cards = [
+        { label: 'F 値', val: fRatioVal.toFixed(1), color: 'text-indigo-300' },
+        { label: '最大有効倍率', val: `${Math.round(aperture * 2)}×`, color: 'text-yellow-300' },
+        { label: '最低有効倍率', val: `${Math.round(aperture / 7)}×`, color: 'text-cyan-300' },
+        { label: '限界等級', val: lmScope.toFixed(1), color: 'text-purple-300' },
+      ];
+      cards.forEach(c => {
+        const card = document.createElement('div');
+        card.className = 'bg-gray-800 rounded-xl px-4 py-3';
+        const val = document.createElement('p');
+        val.className = `font-mono font-bold text-lg ${c.color}`;
+        val.textContent = c.val;
+        const lbl = document.createElement('p');
+        lbl.className = 'text-xs text-gray-500 mt-0.5';
+        lbl.textContent = c.label;
+        card.appendChild(val);
+        card.appendChild(lbl);
+        infoEl.appendChild(card);
+      });
+    }
+
+    function calculate() {
+      const { aperture, focalLen, skyQ, eps } = getInputs();
+      if (isNaN(aperture) || isNaN(focalLen) || aperture <= 0 || focalLen <= 0) {
+        alert('口径と焦点距離を正しく入力してください');
+        return;
+      }
+      if (eps.length === 0) {
+        alert('アイピース焦点距離を1本以上入力してください');
+        return;
+      }
+      liveCalc();
+      localStorage.setItem('telescope-calc', JSON.stringify({ aperture, focalLen, skyQ, eps }));
+
+      const results = eps.map(ep => ({ ep, ...computeEyepiece(aperture, focalLen, ep, skyQ) }));
+      const best = results.reduce((a, b) => a.epScore > b.epScore ? a : b);
+      const fRatioVal = (focalLen / aperture).toFixed(1);
+
+      const tbody = document.getElementById('results-tbody');
+      tbody.textContent = '';
+      results.forEach(r => {
+        const isBest = r === best;
+        const tr = document.createElement('tr');
+        tr.className = `transition-colors hover:bg-gray-800/60 ${isBest ? 'best-row' : ''}`;
+        const epBadgeColor = r.exitPupil < 1 ? 'text-red-400' : r.exitPupil > 7 ? 'text-orange-400' : 'text-green-400';
+        const magColor = r.mag > aperture * 2 ? 'text-red-400' : r.mag < aperture / 7 ? 'text-orange-400' : 'text-cyan-300';
+
+        const data = [
+          { text: `${r.ep}mm`, cls: 'text-left font-mono font-semibold text-white' },
+          { text: r.mag.toFixed(1), cls: `text-right font-mono ${magColor}` },
+          { text: `f/${fRatioVal}`, cls: 'text-right font-mono text-indigo-300' },
+          { text: r.exitPupil.toFixed(2), cls: `text-right font-mono ${epBadgeColor}` },
+          { text: r.lmVisual.toFixed(1), cls: 'text-right font-mono text-purple-300' },
+          { text: `${r.resolving.toFixed(2)}″`, cls: 'text-right font-mono text-gray-400' },
+        ];
+        data.forEach(d => {
+          const td = document.createElement('td');
+          td.className = `px-4 py-3 ${d.cls}`;
+          td.textContent = d.text;
+          tr.appendChild(td);
+        });
+
+        const evalTd = document.createElement('td');
+        evalTd.className = 'px-4 py-3 text-center';
+        const badge = document.createElement('span');
+        if (isBest) {
+          badge.className = 'text-yellow-400 text-sm font-bold';
+          badge.textContent = '★ 最適';
+          badge.setAttribute('aria-label', 'この空の状況で最も推奨されるアイピース');
+        } else if (r.exitPupil < 1) {
+          badge.className = 'text-xs text-red-400 bg-red-900/30 rounded-full px-2 py-0.5';
+          badge.textContent = '高倍率過剰';
+        } else if (r.exitPupil > 7) {
+          badge.className = 'text-xs text-orange-400 bg-orange-900/30 rounded-full px-2 py-0.5';
+          badge.textContent = '低倍率過剰';
+        } else {
+          badge.className = 'text-xs text-gray-500';
+          badge.textContent = '良好';
+        }
+        evalTd.appendChild(badge);
+        tr.appendChild(evalTd);
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('scope-summary').textContent =
+        `口径 ${aperture}mm / FL ${focalLen}mm / f/${fRatioVal}`;
+
+      const detailEl = document.getElementById('detail-cards');
+      detailEl.textContent = '';
+      results.forEach(r => {
+        const isBest = r === best;
+        const card = document.createElement('div');
+        card.className = `bg-gray-900 border ${isBest ? 'border-yellow-500/60' : 'border-gray-700'} rounded-2xl p-5`;
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between mb-3';
+        const titleEl = document.createElement('p');
+        titleEl.className = 'font-mono font-bold text-white text-lg';
+        titleEl.textContent = `${r.ep}mm EP`;
+        header.appendChild(titleEl);
+        if (isBest) {
+          const star = document.createElement('span');
+          star.className = 'text-yellow-400 text-xs font-bold bg-yellow-900/40 px-2 py-0.5 rounded-full';
+          star.textContent = '★ 推奨';
+          header.appendChild(star);
+        }
+        card.appendChild(header);
+
+        const detailRows = [
+          ['倍率', `${r.mag.toFixed(1)}×`, r.mag > aperture*2 ? 'text-red-400' : 'text-cyan-300'],
+          ['射出瞳径', `${r.exitPupil.toFixed(2)} mm`, r.exitPupil < 1 ? 'text-red-400' : r.exitPupil > 7 ? 'text-orange-400' : 'text-green-400'],
+          ['限界等級', `${r.lmVisual.toFixed(1)} 等`, 'text-purple-300'],
+          ['解像力', `${r.resolving.toFixed(2)}″`, 'text-gray-400'],
+        ];
+        const grid = document.createElement('div');
+        grid.className = 'space-y-2';
+        detailRows.forEach(([lbl, val, color]) => {
+          const row = document.createElement('div');
+          row.className = 'flex justify-between';
+          const l = document.createElement('span');
+          l.className = 'text-xs text-gray-500';
+          l.textContent = lbl;
+          const v = document.createElement('span');
+          v.className = `text-xs font-mono font-semibold ${color}`;
+          v.textContent = val;
+          row.appendChild(l);
+          row.appendChild(v);
+          grid.appendChild(row);
+        });
+        card.appendChild(grid);
+
+        const barOuter = document.createElement('div');
+        barOuter.className = 'mt-3 bg-gray-700 rounded-full h-1.5';
+        const barInner = document.createElement('div');
+        const pct = Math.min(100, r.epScore * 150);
+        barInner.className = `h-1.5 rounded-full transition-all ${isBest ? 'bg-yellow-400' : 'bg-indigo-500'}`;
+        barInner.style.width = `${pct}%`;
+        barInner.setAttribute('role', 'progressbar');
+        barInner.setAttribute('aria-valuenow', pct.toFixed(0));
+        barInner.setAttribute('aria-valuemin', '0');
+        barInner.setAttribute('aria-valuemax', '100');
+        barInner.setAttribute('aria-label', `${r.ep}mm アイピース 推奨スコア`);
+        barOuter.appendChild(barInner);
+        card.appendChild(barOuter);
+        detailEl.appendChild(card);
+      });
+
+      const resultsSection = document.getElementById('results-section');
+      resultsSection.classList.remove('hidden');
+      resultsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    const TELESCOPE_PRESETS = [
+      { name: 'ビクセン ポルタ A80Mf', aperture: 80, focal: 910, type: '屈折 (アクロマート)' },
+      { name: 'ケンコー SE102', aperture: 102, focal: 660, type: '屈折 (アクロマート)' },
+      { name: 'ビクセン R130Sf', aperture: 130, focal: 650, type: '反射 (ニュートン)' },
+      { name: 'ケンコー SKY EXPLORER 150', aperture: 150, focal: 750, type: '反射 (ニュートン)' },
+      { name: 'ミード ETX-90', aperture: 90, focal: 1250, type: '反射 (マクストフ)' },
+      { name: 'セレストロン C8', aperture: 203, focal: 2032, type: '反射 (SCT)' },
+    ];
+
+    const GLOSSARY_DATA = [
+      { term: 'F 値 (焦点比)', def: '焦点距離 ÷ 口径。小さいほど明るく広視野。大きいほど高コントラスト。' },
+      { term: '倍率', def: '望遠鏡焦点距離 ÷ アイピース焦点距離。最大有効倍率は口径(mm)×2 が目安。' },
+      { term: '射出瞳径', def: '接眼部から出る光束の直径（mm）。夜間の瞳径（約7mm）以下が有効。1mm未満は暗くなりすぎる。' },
+      { term: '限界等級', def: '観測可能な最も暗い星の等級。口径が大きいほど暗い星まで見える。公式: 2.1 + 5×log(口径mm)。' },
+      { term: 'Dawes 限界', def: '望遠鏡で分離できる二重星の最小角距離（秒角）。116″ ÷ 口径(mm)。' },
+      { term: 'バーロウレンズ', def: '光路に挿入する発散レンズ。望遠鏡の実効焦点距離を2〜3倍に延長し高倍率を得る。' },
+    ];
+
+    function buildGuideCards() {
+      const container = document.getElementById('guide-cards');
+      GUIDE_DATA.forEach(g => {
+        const card = document.createElement('div');
+        card.className = 'bg-gray-800 rounded-xl px-4 py-3';
+        const target = document.createElement('p');
+        target.className = 'text-sm font-semibold text-white mb-1';
+        target.textContent = g.target;
+        const mag = document.createElement('p');
+        mag.className = 'text-indigo-300 font-mono text-sm';
+        mag.textContent = g.mag;
+        const note = document.createElement('p');
+        note.className = 'text-xs text-gray-500 mt-1';
+        note.textContent = g.note;
+        card.appendChild(target);
+        card.appendChild(mag);
+        card.appendChild(note);
+        container.appendChild(card);
+      });
+    }
+
+    function buildPresetCards() {
+      const container = document.getElementById('preset-cards');
+      TELESCOPE_PRESETS.forEach(p => {
+        const fRatio = (p.focal / p.aperture).toFixed(1);
+        const card = document.createElement('div');
+        card.className = 'bg-gray-800 rounded-xl px-4 py-3 cursor-pointer hover:bg-gray-700 transition-colors';
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-label', `${p.name} を望遠鏡パラメータに読み込む`);
+        const name = document.createElement('p');
+        name.className = 'text-sm font-semibold text-white mb-1';
+        name.textContent = p.name;
+        const type = document.createElement('p');
+        type.className = 'text-xs text-gray-500 mb-2';
+        type.textContent = p.type;
+        const specs = document.createElement('p');
+        specs.className = 'text-xs font-mono text-cyan-300';
+        specs.textContent = `口径 ${p.aperture}mm / FL ${p.focal}mm / f/${fRatio}`;
+        card.appendChild(name);
+        card.appendChild(type);
+        card.appendChild(specs);
+        card.onclick = () => {
+          document.getElementById('aperture').value = p.aperture;
+          document.getElementById('focal-length').value = p.focal;
+          liveCalc();
+          applyBarlow();
+        };
+        card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') card.click(); };
+        container.appendChild(card);
+      });
+    }
+
+    function buildGlossary() {
+      const dl = document.getElementById('glossary');
+      GLOSSARY_DATA.forEach(g => {
+        const item = document.createElement('div');
+        item.className = 'bg-gray-800 rounded-xl px-4 py-3';
+        const dt = document.createElement('dt');
+        dt.className = 'text-sm font-semibold text-indigo-300 mb-1';
+        dt.textContent = g.term;
+        const dd = document.createElement('dd');
+        dd.className = 'text-xs text-gray-400 leading-relaxed';
+        dd.textContent = g.def;
+        item.appendChild(dt);
+        item.appendChild(dd);
+        dl.appendChild(item);
+      });
+    }
+
+    function applyBarlow() {
+      const aperture = parseFloat(document.getElementById('aperture').value);
+      const focalLen = parseFloat(document.getElementById('focal-length').value);
+      const barlow = parseFloat(document.getElementById('barlow').value) || 1;
+      const resultEl = document.getElementById('barlow-result');
+
+      if (isNaN(aperture) || isNaN(focalLen)) {
+        resultEl.textContent = '口径と焦点距離を先に入力してください';
+        return;
+      }
+
+      const newFocal = focalLen * barlow;
+      const newFRatio = newFocal / aperture;
+      resultEl.textContent = '';
+
+      if (barlow === 1) {
+        const p = document.createElement('p');
+        p.className = 'text-gray-500 text-sm';
+        p.textContent = 'バーロウ/レデューサーなし';
+        resultEl.appendChild(p);
+        return;
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-3 gap-4';
+      const items = [
+        { label: '合成焦点距離', val: `${Math.round(newFocal)}mm`, color: 'text-orange-300' },
+        { label: '合成 F 値', val: `f/${newFRatio.toFixed(1)}`, color: 'text-yellow-300' },
+        { label: '最大有効倍率', val: `${Math.round(aperture * 2)}×`, color: 'text-cyan-300' },
+      ];
+      items.forEach(item => {
+        const div = document.createElement('div');
+        const val = document.createElement('p');
+        val.className = `font-mono font-bold ${item.color}`;
+        val.textContent = item.val;
+        const lbl = document.createElement('p');
+        lbl.className = 'text-xs text-gray-500 mt-0.5';
+        lbl.textContent = item.label;
+        div.appendChild(val);
+        div.appendChild(lbl);
+        grid.appendChild(div);
+      });
+      resultEl.appendChild(grid);
+    }
+
+    function loadFromStorage() {
+      const s = localStorage.getItem('telescope-calc');
+      if (!s) return;
+      try {
+        const { aperture, focalLen, skyQ, eps } = JSON.parse(s);
+        if (aperture) document.getElementById('aperture').value = aperture;
+        if (focalLen) document.getElementById('focal-length').value = focalLen;
+        if (skyQ) {
+          document.getElementById('sky-quality').value = skyQ;
+          updateSkyLabel(skyQ);
+        }
+        if (eps) {
+          eps.forEach((v, i) => {
+            const inp = document.getElementById(`ep-${i}`);
+            if (inp) inp.value = v;
+          });
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    buildEyepieceInputs();
+    document.getElementById('aperture').addEventListener('input', () => { liveCalc(); applyBarlow(); });
+    document.getElementById('focal-length').addEventListener('input', () => { liveCalc(); applyBarlow(); });
+    loadFromStorage();
+    updateSkyLabel(document.getElementById('sky-quality').value);
+    buildGuideCards();
+    buildPresetCards();
+    buildGlossary();
+    applyBarlow();
+  </script>
+</body>
+</html>
